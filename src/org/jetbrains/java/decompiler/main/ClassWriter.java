@@ -54,6 +54,7 @@ import org.jetbrains.java.decompiler.struct.gen.generics.GenericMethodDescriptor
 import org.jetbrains.java.decompiler.struct.gen.generics.GenericType;
 import org.jetbrains.java.decompiler.util.InterpreterUtil;
 import org.jetbrains.java.decompiler.util.TextBuffer;
+import org.jetbrains.java.decompiler.util.TextUtil;
 
 import java.util.AbstractMap;
 import java.util.ArrayList;
@@ -62,6 +63,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -859,7 +861,14 @@ public class ClassWriter {
           buffer.append(' ');
         }
 
-        buffer.append(toValidJavaIdentifier(name));
+        String javaName = toValidJavaIdentifier(name, mt.getBytecodeVersion());
+        buffer.append(javaName);
+        if (!Objects.equals(javaName, name)) {
+          buffer.append("/* $FF was: ").append(name).append("*/");
+        }
+        if (!init) {
+          DecompilerContext.getBytecodeSourceMapper().addMethodName(cl.qualifiedName, javaName, name);
+        }
         if (!compact) {
         buffer.append('(');
 
@@ -1272,8 +1281,11 @@ public class ClassWriter {
     }
   }
 
-  private static String toValidJavaIdentifier(String name) {
+  private static String toValidJavaIdentifier(String name, int version) {
     if (name == null || name.isEmpty()) return name;
+    if (TextUtil.isKeyword(name, version)) {
+      return "$$" + name;
+    }
 
     boolean changed = false;
     StringBuilder res = new StringBuilder(name.length());
@@ -1291,7 +1303,7 @@ public class ClassWriter {
     if (!changed) {
       return name;
     }
-    return res.append("/* $FF was: ").append(name).append("*/").toString();
+    return res.toString();
   }
 
   private static void recordComponentToJava(StructRecordComponent cd, TextBuffer buffer, boolean varArgComponent) {
